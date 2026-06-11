@@ -1,0 +1,26 @@
+services:
+  file-server:
+    build:
+      context: .
+      network: host
+      args:
+        HTTP_PROXY: ${HTTP_PROXY:-}
+        HTTPS_PROXY: ${HTTPS_PROXY:-}
+        http_proxy: ${http_proxy:-}
+        https_proxy: ${https_proxy:-}
+        CARGO_HTTP_TIMEOUT: ${CARGO_HTTP_TIMEOUT:-30}
+        CARGO_NET_RETRY: ${CARGO_NET_RETRY:-2}
+    image: file-server:local
+    container_name: file-server
+    environment:
+      UPLOAD_TOKEN: ${UPLOAD_TOKEN:-changeme}
+      PORT: ${PORT:-3001}
+      HTTPS_CERT_PATH: /certs/cert.pem
+      HTTPS_KEY_PATH: /certs/key.pem
+    ports:
+      - "${PORT:-3001}:${PORT:-3001}"
+    volumes:
+      - ./uploads:/app/uploads
+      - ./certs/cert.pem:/certs/cert.pem:ro
+      - ./certs/key.pem:/certs/key.pem:ro
+    restart: unless-stopped

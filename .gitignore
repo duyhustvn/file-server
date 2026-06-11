@@ -1,0 +1,5 @@
+target/
+uploads/
+key.pem
+cert.pem
+certs/*.pem
