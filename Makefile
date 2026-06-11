@@ -1,9 +1,15 @@
 LAN_IP ?= 192.168.1.35
 PORT ?= 3001
-UPLOAD_TOKEN ?= iphone-upload-2026
+UPLOAD_TOKEN ?=
 HTTPS_CERT_PATH ?= certs/cert.pem
 HTTPS_KEY_PATH ?= certs/key.pem
 OPENSSL_CONF_FILE ?= openssl-san.conf
+APP_UID ?= $(shell id -u)
+APP_GID ?= $(shell id -g)
+
+export UPLOAD_TOKEN
+export APP_UID
+export APP_GID
 
 .PHONY: cert run check clean-cert docker-build docker-up docker-down docker-logs
 

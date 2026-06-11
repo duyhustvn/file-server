@@ -1,5 +1,5 @@
 use axum::{
-    extract::{DefaultBodyLimit, Multipart, Query, State},
+    extract::{DefaultBodyLimit, Multipart, State},
     http::StatusCode,
     response::{Html, IntoResponse, Response},
     routing::{get, post},
@@ -7,7 +7,6 @@ use axum::{
 };
 use axum_server::tls_rustls::RustlsConfig;
 use std::{
-    collections::HashMap,
     env,
     net::SocketAddr,
     path::{Path as FsPath, PathBuf},
@@ -53,7 +52,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let addr = SocketAddr::from(([0, 0, 0, 0], port));
     println!("File server is running on https://{addr}");
     println!("TLS certificate: {cert_path}");
-    println!("From your iPhone, open https://<computer-lan-ip>:{port}/?token=<your-token>");
+    println!("From your iPhone, open https://<computer-lan-ip>:{port}/");
 
     axum_server::bind_rustls(addr, tls_config)
         .serve(app.into_make_service())
@@ -62,16 +61,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-async fn index(
-    State(state): State<AppState>,
-    Query(params): Query<HashMap<String, String>>,
-) -> Result<Html<String>, AppError> {
-    require_token(&state, &params)?;
-
-    let token = params.get("token").map(String::as_str).unwrap_or("");
-    let token_query = format!("token={}", url_encode(token));
-
-    Ok(Html(format!(
+async fn index() -> Html<String> {
+    Html(
         r#"<!doctype html>
 <html lang="vi">
 <head>
@@ -111,13 +102,19 @@ async fn index(
       display: grid;
       gap: 14px;
     }}
-    input[type="file"] {{
+    input[type="file"], input[type="password"] {{
       width: 100%;
-      border: 1px dashed #8994a6;
+      border: 1px solid #8994a6;
       border-radius: 8px;
-      padding: 18px;
+      padding: 14px;
       box-sizing: border-box;
       background: #fbfcfe;
+      color: inherit;
+      font-size: 16px;
+    }}
+    input[type="file"] {{
+      border-style: dashed;
+      padding: 18px;
     }}
     button {{
       width: 100%;
@@ -132,7 +129,7 @@ async fn index(
     @media (prefers-color-scheme: dark) {{
       body {{ background: #101214; color: #f2f4f7; }}
       section {{ background: #181b1f; border-color: #303640; }}
-      input[type="file"] {{ background: #101214; border-color: #606b7a; }}
+      input[type="file"], input[type="password"] {{ background: #101214; border-color: #606b7a; }}
     }}
   </style>
 </head>
@@ -141,7 +138,8 @@ async fn index(
     <h1>Rust File Server</h1>
     <section>
       <h2>Upload file</h2>
-      <form action="/upload?{token_query}" method="post" enctype="multipart/form-data">
+      <form action="/upload" method="post" enctype="multipart/form-data">
+        <input name="token" type="password" autocomplete="current-password" placeholder="Token" required>
         <input name="file" type="file" required>
         <button type="submit">Upload</button>
       </form>
@@ -149,35 +147,41 @@ async fn index(
   </main>
 </body>
 </html>"#
-    )))
+            .to_string(),
+    )
 }
 
 async fn upload(
     State(state): State<AppState>,
-    Query(params): Query<HashMap<String, String>>,
     mut multipart: Multipart,
 ) -> Result<Html<String>, AppError> {
-    require_token(&state, &params)?;
-
+    let mut token_ok = false;
     let mut saved_count = 0usize;
-    let token = params.get("token").map(String::as_str).unwrap_or("");
-    let token_query = format!("token={}", url_encode(token));
 
     while let Some(mut field) = multipart.next_field().await? {
-        if field.name() != Some("file") {
-            continue;
+        match field.name() {
+            Some("token") => {
+                let token = field.text().await?;
+                token_ok = constant_time_eq(token.as_bytes(), state.upload_token.as_bytes());
+            }
+            Some("file") => {
+                if !token_ok {
+                    return Err(AppError::unauthorized("Invalid or missing token."));
+                }
+
+                let original_name = field.file_name().unwrap_or("upload.bin");
+                let file_name = safe_file_name(original_name);
+                let path = unique_path(&file_name).await;
+                let mut file = fs::File::create(&path).await?;
+
+                while let Some(chunk) = field.chunk().await? {
+                    file.write_all(&chunk).await?;
+                }
+
+                saved_count += 1;
+            }
+            _ => {}
         }
-
-        let original_name = field.file_name().unwrap_or("upload.bin");
-        let file_name = safe_file_name(original_name);
-        let path = unique_path(&file_name).await;
-        let mut file = fs::File::create(&path).await?;
-
-        while let Some(chunk) = field.chunk().await? {
-            file.write_all(&chunk).await?;
-        }
-
-        saved_count += 1;
     }
 
     if saved_count == 0 {
@@ -218,7 +222,7 @@ async fn upload(
     <section>
       <h1>Upload complete</h1>
       <p>{saved_count} file uploaded.</p>
-      <p><a href="/?{token_query}">Back to upload page</a></p>
+      <p><a href="/">Back to upload page</a></p>
     </section>
   </main>
 </body>
@@ -261,26 +265,17 @@ fn safe_file_name(file_name: &str) -> String {
     }
 }
 
-fn require_token(state: &AppState, params: &HashMap<String, String>) -> Result<(), AppError> {
-    match params.get("token") {
-        Some(token) if token == &state.upload_token => Ok(()),
-        _ => Err(AppError::unauthorized("Invalid or missing token.")),
-    }
-}
+fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
+    let max_len = left.len().max(right.len());
+    let mut diff = left.len() ^ right.len();
 
-fn url_encode(value: &str) -> String {
-    let mut encoded = String::new();
-
-    for byte in value.bytes() {
-        match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
-                encoded.push(byte as char)
-            }
-            _ => encoded.push_str(&format!("%{byte:02X}")),
-        }
+    for index in 0..max_len {
+        let left_byte = left.get(index).copied().unwrap_or(0);
+        let right_byte = right.get(index).copied().unwrap_or(0);
+        diff |= (left_byte ^ right_byte) as usize;
     }
 
-    encoded
+    diff == 0
 }
 
 #[derive(Debug)]

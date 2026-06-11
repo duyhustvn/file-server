@@ -10,15 +10,22 @@ services:
         https_proxy: ${https_proxy:-}
         CARGO_HTTP_TIMEOUT: ${CARGO_HTTP_TIMEOUT:-30}
         CARGO_NET_RETRY: ${CARGO_NET_RETRY:-2}
+        APP_UID: ${APP_UID:-1000}
+        APP_GID: ${APP_GID:-1000}
     image: file-server:local
     container_name: file-server
     environment:
-      UPLOAD_TOKEN: ${UPLOAD_TOKEN:-changeme}
+      UPLOAD_TOKEN: ${UPLOAD_TOKEN:?Set UPLOAD_TOKEN before starting the file server}
       PORT: ${PORT:-3001}
       HTTPS_CERT_PATH: /certs/cert.pem
       HTTPS_KEY_PATH: /certs/key.pem
     ports:
       - "${PORT:-3001}:${PORT:-3001}"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     volumes:
       - ./uploads:/app/uploads
       - ./certs/cert.pem:/certs/cert.pem:ro

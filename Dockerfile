@@ -16,7 +16,15 @@ RUN cargo build --release
 
 FROM debian:bookworm-slim AS runtime
 
+ARG APP_UID=1000
+ARG APP_GID=1000
+
 WORKDIR /app
+
+RUN groupadd --gid "$APP_GID" app \
+    && useradd --uid "$APP_UID" --gid "$APP_GID" --home-dir /app --shell /usr/sbin/nologin app \
+    && mkdir -p /app/uploads /certs \
+    && chown -R app:app /app
 
 COPY --from=builder /app/target/release/file-server /usr/local/bin/file-server
 
@@ -25,5 +33,7 @@ ENV HTTPS_CERT_PATH=/certs/cert.pem
 ENV HTTPS_KEY_PATH=/certs/key.pem
 
 EXPOSE 3001
+
+USER app
 
 CMD ["file-server"]

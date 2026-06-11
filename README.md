@@ -41,7 +41,7 @@ Mặc định server đọc TLS certificate từ `certs/cert.pem` và private ke
 make run UPLOAD_TOKEN=doi-mat-khau-nay HTTPS_CERT_PATH=/path/cert.pem HTTPS_KEY_PATH=/path/key.pem
 ```
 
-Server bắt buộc có `UPLOAD_TOKEN`. Không có token này thì không mở được form upload và không upload được.
+Server bắt buộc có `UPLOAD_TOKEN`. Mỗi lần upload phải nhập token trên form upload. Token được gửi trong POST body, không truyền trên URL.
 
 ## Chạy bằng Docker
 
@@ -54,14 +54,16 @@ make cert LAN_IP=192.168.1.35
 Chạy bằng Docker Compose:
 
 ```bash
-UPLOAD_TOKEN=doi-mat-khau-nay docker compose up --build -d
+UPLOAD_TOKEN=doi-mat-khau-nay APP_UID=$(id -u) APP_GID=$(id -g) docker compose up --build -d
 ```
 
 Hoặc dùng Makefile:
 
 ```bash
-UPLOAD_TOKEN=doi-mat-khau-nay make docker-up
+UPLOAD_TOKEN=doi-mat-khau-nay APP_UID=$(id -u) APP_GID=$(id -g) make docker-up
 ```
+
+Docker image chạy process bằng user không phải root. `APP_UID` và `APP_GID` giúp user trong container khớp quyền ghi thư mục `./uploads` trên host.
 
 Xem log:
 
@@ -108,14 +110,16 @@ hostname -I
 Sau đó mở Safari trên iPhone:
 
 ```text
-https://<ip-lan-cua-may-tinh>:3001/?token=doi-mat-khau-nay
+https://<ip-lan-cua-may-tinh>:3001/
 ```
 
 Ví dụ:
 
 ```text
-https://192.168.1.35:3001/?token=doi-mat-khau-nay
+https://192.168.1.35:3001/
 ```
+
+Nhập `UPLOAD_TOKEN`, chọn file, rồi bấm upload. Mỗi lần upload cần nhập token lại.
 
 Vì đây là certificate tự ký, Safari có thể cảnh báo bảo mật. Với mạng nội bộ, bạn có thể chọn tiếp tục hoặc cài/trust certificate trên iPhone nếu muốn hết cảnh báo.
 
