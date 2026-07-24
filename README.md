@@ -119,7 +119,7 @@ Ví dụ:
 https://192.168.1.35:3001/
 ```
 
-Nhập `UPLOAD_TOKEN`, chọn file, rồi bấm upload. Mỗi lần upload cần nhập token lại.
+Nhập `UPLOAD_TOKEN`, chọn một hoặc nhiều file cùng lúc, rồi bấm upload. Mỗi lần upload cần nhập token lại.
 
 Vì đây là certificate tự ký, Safari có thể cảnh báo bảo mật. Với mạng nội bộ, bạn có thể chọn tiếp tục hoặc cài/trust certificate trên iPhone nếu muốn hết cảnh báo.
 
